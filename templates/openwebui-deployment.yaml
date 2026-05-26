@@ -1,0 +1,76 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: openwebui
+  namespace: {{ include "llm-teststand.namespace" . }}
+  labels:
+    {{- include "llm-teststand.labels" . | nindent 4 }}
+    app.kubernetes.io/component: openwebui
+spec:
+  replicas: {{ .Values.openwebui.replicas }}
+  selector:
+    matchLabels:
+      app: openwebui
+  strategy:
+    type: Recreate
+  template:
+    metadata:
+      labels:
+        app: openwebui
+        {{- include "llm-teststand.labels" . | nindent 8 }}
+        app.kubernetes.io/component: openwebui
+    spec:
+      containers:
+        - name: openwebui
+          image: "{{ .Values.openwebui.image }}"
+          imagePullPolicy: {{ .Values.openwebui.pullPolicy }}
+          ports:
+            - name: http
+              containerPort: 8080
+              protocol: TCP
+          env:
+            - name: OPENAI_API_BASE_URL
+              value: "http://litellm:{{ .Values.litellm.service.port }}/v1"
+            - name: OPENAI_API_KEY
+              value: {{ .Values.litellm.masterKey | quote }}
+            - name: ENABLE_OLLAMA_API
+              value: "false"
+            - name: ENABLE_OPENAI_API
+              value: "true"
+            - name: DATA_DIR
+              value: "/app/backend/data"
+            - name: WEBUI_SECRET_KEY
+              value: "webui-secret-key-change-me"
+            - name: SCARF_NO_ANALYTICS
+              value: "true"
+            - name: DO_NOT_TRACK
+              value: "true"
+            - name: ANONYMIZED_TELEMETRY
+              value: "false"
+          resources:
+            {{- toYaml .Values.openwebui.resources | nindent 12 }}
+          volumeMounts:
+            - name: data
+              mountPath: /app/backend/data
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 8080
+            initialDelaySeconds: 30
+            periodSeconds: 10
+            failureThreshold: 6
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 8080
+            initialDelaySeconds: 60
+            periodSeconds: 20
+            failureThreshold: 3
+      volumes:
+        - name: data
+          {{- if .Values.openwebui.persistence.enabled }}
+          persistentVolumeClaim:
+            claimName: openwebui-data
+          {{- else }}
+          emptyDir: {}
+          {{- end }}

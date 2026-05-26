@@ -1,0 +1,27 @@
+{
+  "test_config": {
+    "target_url": "http://localhost:4000",
+    "virtual_users": 3,
+    "duration": "2m"
+  },
+  "results": {
+    "total_requests": 1,
+    "failed_requests": 1,
+    "success_rate_pct": "0.00%",
+    "http_req_duration": {
+      "p50_ms": "0",
+      "p95_ms": "179975",
+      "p99_ms": "0",
+      "avg_ms": "179975"
+    },
+    "llama32_latency_ms": {
+      "avg": "0",
+      "p95": "0"
+    },
+    "phi3_latency_ms": {
+      "avg": "179975",
+      "p95": "179975"
+    }
+  },
+  "thresholds_passed": true
+}

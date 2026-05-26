@@ -1,0 +1,17 @@
+apiVersion: v2
+name: llm-teststand
+description: |
+  Тестовый стенд: OpenWebUI + LiteLLM Proxy + Ollama (llama3.2:1b + phi3:mini)
+  с мониторингом Prometheus/Grafana и нагрузочным тестом k6.
+type: application
+version: 0.1.0
+appVersion: "1.0.0"
+keywords:
+  - llm
+  - openwebui
+  - litellm
+  - ollama
+  - prometheus
+  - grafana
+maintainers:
+  - name: llm-teststand

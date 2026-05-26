@@ -1,0 +1,73 @@
+{{- if .Values.k6.autoRun }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: k6-load-test
+  namespace: {{ include "llm-teststand.namespace" . }}
+  labels:
+    {{- include "llm-teststand.labels" . | nindent 4 }}
+    app.kubernetes.io/component: k6
+  annotations:
+    "helm.sh/hook": post-install,post-upgrade
+    "helm.sh/hook-weight": "10"
+    "helm.sh/hook-delete-policy": before-hook-creation
+data:
+  load-test.js: |
+{{ .Files.Get "load-test/load-test.js" | indent 4 }}
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: k6-load-test
+  namespace: {{ include "llm-teststand.namespace" . }}
+  labels:
+    {{- include "llm-teststand.labels" . | nindent 4 }}
+    app.kubernetes.io/component: k6
+  annotations:
+    "helm.sh/hook": post-install,post-upgrade
+    "helm.sh/hook-weight": "20"
+    "helm.sh/hook-delete-policy": before-hook-creation
+spec:
+  activeDeadlineSeconds: 1800
+  backoffLimit: 0
+  template:
+    metadata:
+      labels:
+        app: k6-load-test
+    spec:
+      restartPolicy: Never
+      initContainers:
+        - name: wait-for-litellm
+          image: curlimages/curl:8.7.1
+          command:
+            - sh
+            - -c
+            - |
+              until curl -sf http://litellm:{{ .Values.litellm.service.port }}/health/readiness; do
+                sleep 10
+              done
+      containers:
+        - name: k6
+          image: "{{ .Values.k6.image }}"
+          command:
+            - k6
+            - run
+            - /scripts/load-test.js
+          env:
+            - name: TARGET_URL
+              value: {{ .Values.k6.targetUrl | quote }}
+            - name: API_KEY
+              value: {{ .Values.litellm.masterKey | quote }}
+            - name: VUS
+              value: {{ .Values.k6.virtualUsers | quote }}
+            - name: DURATION
+              value: {{ .Values.k6.duration | quote }}
+          volumeMounts:
+            - name: scripts
+              mountPath: /scripts
+      volumes:
+        - name: scripts
+          configMap:
+            name: k6-load-test
+{{- end }}

@@ -1,0 +1,55 @@
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: ollama-model-pull
+  namespace: {{ include "llm-teststand.namespace" . }}
+  labels:
+    {{- include "llm-teststand.labels" . | nindent 4 }}
+    app.kubernetes.io/component: ollama-init
+  annotations:
+    "helm.sh/hook": post-install,post-upgrade
+    "helm.sh/hook-weight": "0"
+    "helm.sh/hook-delete-policy": before-hook-creation
+spec:
+  activeDeadlineSeconds: 1800
+  backoffLimit: 2
+  template:
+    metadata:
+      labels:
+        app: ollama-model-pull
+    spec:
+      restartPolicy: OnFailure
+      initContainers:
+        - name: wait-for-ollama
+          image: curlimages/curl:8.7.1
+          command:
+            - sh
+            - -c
+            - |
+              until curl -sf http://ollama:{{ .Values.ollama.service.port }}/api/tags; do
+                sleep 5
+              done
+      containers:
+        - name: pull-models
+          image: curlimages/curl:8.7.1
+          command:
+            - sh
+            - -c
+            - |
+              set -e
+              OLLAMA_URL="http://ollama:{{ .Values.ollama.service.port }}"
+
+              pull_model() {
+                MODEL=$1
+                curl -sf -X POST "$OLLAMA_URL/api/pull" \
+                  -H 'Content-Type: application/json' \
+                  -d "{\"name\": \"$MODEL\", \"stream\": false}" \
+                  --max-time 1500
+              }
+
+              {{- range .Values.ollama.models }}
+              pull_model "{{ . }}"
+              {{- end }}
+
+              curl -sf "$OLLAMA_URL/api/tags" | grep -o '"name":"[^"]*"'

@@ -1,0 +1,69 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: litellm
+  namespace: {{ include "llm-teststand.namespace" . }}
+  labels:
+    {{- include "llm-teststand.labels" . | nindent 4 }}
+    app.kubernetes.io/component: litellm
+spec:
+  replicas: {{ .Values.litellm.replicas }}
+  selector:
+    matchLabels:
+      app: litellm
+  template:
+    metadata:
+      labels:
+        app: litellm
+        {{- include "llm-teststand.labels" . | nindent 8 }}
+        app.kubernetes.io/component: litellm
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "{{ .Values.litellm.service.port }}"
+        prometheus.io/path: "/metrics"
+    spec:
+      containers:
+        - name: litellm
+          image: "{{ .Values.litellm.image }}"
+          imagePullPolicy: {{ .Values.litellm.pullPolicy }}
+          args:
+            - "--config"
+            - "/app/config/config.yaml"
+            - "--port"
+            - "{{ .Values.litellm.service.port }}"
+            - "--detailed_debug"
+          ports:
+            - name: http
+              containerPort: {{ .Values.litellm.service.port }}
+              protocol: TCP
+          env:
+            - name: LITELLM_MASTER_KEY
+              value: {{ .Values.litellm.masterKey | quote }}
+            - name: PROMETHEUS_URL
+              value: "http://prometheus:{{ .Values.prometheus.service.port }}"
+            - name: LITELLM_TELEMETRY
+              value: "False"
+          resources:
+            {{- toYaml .Values.litellm.resources | nindent 12 }}
+          volumeMounts:
+            - name: config
+              mountPath: /app/config
+              readOnly: true
+          readinessProbe:
+            httpGet:
+              path: /health/readiness
+              port: {{ .Values.litellm.service.port }}
+            initialDelaySeconds: 20
+            periodSeconds: 10
+            failureThreshold: 6
+          livenessProbe:
+            httpGet:
+              path: /health/liveliness
+              port: {{ .Values.litellm.service.port }}
+            initialDelaySeconds: 30
+            periodSeconds: 20
+            failureThreshold: 3
+      volumes:
+        - name: config
+          configMap:
+            name: litellm-config

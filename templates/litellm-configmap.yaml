@@ -1,0 +1,44 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: litellm-config
+  namespace: {{ include "llm-teststand.namespace" . }}
+  labels:
+    {{- include "llm-teststand.labels" . | nindent 4 }}
+    app.kubernetes.io/component: litellm
+data:
+  config.yaml: |
+    model_list:
+      - model_name: llama3.2
+        litellm_params:
+          model: ollama/llama3.2:1b
+          api_base: http://ollama:{{ .Values.ollama.service.port }}
+          timeout: 300
+          stream_timeout: 300
+
+      - model_name: phi3
+        litellm_params:
+          model: ollama/phi3:mini
+          api_base: http://ollama:{{ .Values.ollama.service.port }}
+          timeout: 300
+          stream_timeout: 300
+
+    general_settings:
+      master_key: {{ .Values.litellm.masterKey | quote }}
+
+    litellm_settings:
+      {{- if .Values.litellm.prometheus.enabled }}
+      success_callback:
+        - prometheus
+      failure_callback:
+        - prometheus
+      {{- end }}
+      set_verbose: false
+      num_retries: 2
+      request_timeout: 300
+      add_function_to_prompt: false
+
+    router_settings:
+      routing_strategy: simple-shuffle
+      num_retries: 2
+      timeout: 300

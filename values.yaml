@@ -1,0 +1,129 @@
+# =============================================================
+# llm-teststand — глобальные значения
+# =============================================================
+
+namespace: llm-teststand
+
+# ------------------------------------------------------------------
+# Ollama
+# ------------------------------------------------------------------
+ollama:
+  image: ollama/ollama:latest
+  pullPolicy: IfNotPresent
+  replicas: 1
+  service:
+    port: 11434
+  resources:
+    requests:
+      cpu: "2"
+      memory: "4Gi"
+    limits:
+      cpu: "8"
+      memory: "16Gi"
+  # Модели для автоматической загрузки (Job после старта Ollama)
+  models:
+    - llama3.2:1b
+    - phi3:mini
+  persistence:
+    enabled: true
+    size: 20Gi
+    storageClass: ""   # "" → используется default StorageClass
+
+# ------------------------------------------------------------------
+# LiteLLM Proxy
+# ------------------------------------------------------------------
+litellm:
+  image: ghcr.io/berriai/litellm:main-latest
+  pullPolicy: IfNotPresent
+  replicas: 1
+  masterKey: "sk-litellm-master-key-change-me"
+  service:
+    port: 4000
+  resources:
+    requests:
+      cpu: "250m"
+      memory: "512Mi"
+    limits:
+      cpu: "1"
+      memory: "1Gi"
+  # Prometheus-метрики включены через callback в config.yaml
+  prometheus:
+    enabled: true
+
+# ------------------------------------------------------------------
+# OpenWebUI
+# ------------------------------------------------------------------
+openwebui:
+  image: ghcr.io/open-webui/open-webui:main
+  pullPolicy: IfNotPresent
+  replicas: 1
+  service:
+    type: ClusterIP
+    port: 8080
+  resources:
+    requests:
+      cpu: "250m"
+      memory: "512Mi"
+    limits:
+      cpu: "1"
+      memory: "1Gi"
+  persistence:
+    enabled: true
+    size: 2Gi
+    storageClass: ""
+
+# ------------------------------------------------------------------
+# Prometheus
+# ------------------------------------------------------------------
+prometheus:
+  image: prom/prometheus:v2.52.0
+  pullPolicy: IfNotPresent
+  replicas: 1
+  service:
+    port: 9090
+  retention: "7d"
+  resources:
+    requests:
+      cpu: "100m"
+      memory: "256Mi"
+    limits:
+      cpu: "500m"
+      memory: "512Mi"
+  persistence:
+    enabled: true
+    size: 5Gi
+    storageClass: ""
+
+# ------------------------------------------------------------------
+# Grafana
+# ------------------------------------------------------------------
+grafana:
+  image: grafana/grafana:10.4.2
+  pullPolicy: IfNotPresent
+  replicas: 1
+  adminUser: admin
+  adminPassword: "admin"   # Поменяйте в продакшене!
+  service:
+    type: ClusterIP
+    port: 3000
+  resources:
+    requests:
+      cpu: "100m"
+      memory: "128Mi"
+    limits:
+      cpu: "500m"
+      memory: "256Mi"
+
+# ------------------------------------------------------------------
+# k6 Load Test (запускается как Kubernetes Job)
+# ------------------------------------------------------------------
+k6:
+  image: grafana/k6:0.51.0
+  # virtualUsers — количество параллельных виртуальных пользователей
+  virtualUsers: 10
+  # duration — продолжительность теста
+  duration: "2m"
+  # targetUrl — адрес LiteLLM внутри кластера
+  targetUrl: "http://litellm:4000"
+  # autoRun: запустить Job сразу после деплоя
+  autoRun: false

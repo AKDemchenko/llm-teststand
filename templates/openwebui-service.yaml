@@ -1,0 +1,17 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: openwebui
+  namespace: {{ include "llm-teststand.namespace" . }}
+  labels:
+    {{- include "llm-teststand.labels" . | nindent 4 }}
+    app.kubernetes.io/component: openwebui
+spec:
+  type: {{ .Values.openwebui.service.type }}
+  selector:
+    app: openwebui
+  ports:
+    - name: http
+      port: {{ .Values.openwebui.service.port }}
+      targetPort: 8080
+      protocol: TCP

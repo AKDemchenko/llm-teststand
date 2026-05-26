@@ -1,0 +1,185 @@
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: grafana-datasources
+  namespace: {{ include "llm-teststand.namespace" . }}
+  labels:
+    {{- include "llm-teststand.labels" . | nindent 4 }}
+    app.kubernetes.io/component: grafana
+data:
+  datasources.yaml: |
+    apiVersion: 1
+    datasources:
+      - name: Prometheus
+        type: prometheus
+        access: proxy
+        url: http://prometheus:{{ .Values.prometheus.service.port }}
+        isDefault: true
+        editable: false
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: grafana-dashboard-provider
+  namespace: {{ include "llm-teststand.namespace" . }}
+  labels:
+    {{- include "llm-teststand.labels" . | nindent 4 }}
+    app.kubernetes.io/component: grafana
+data:
+  dashboards.yaml: |
+    apiVersion: 1
+    providers:
+      - name: llm-teststand
+        type: file
+        disableDeletion: false
+        updateIntervalSeconds: 30
+        options:
+          path: /var/lib/grafana/dashboards
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: grafana-dashboards
+  namespace: {{ include "llm-teststand.namespace" . }}
+  labels:
+    {{- include "llm-teststand.labels" . | nindent 4 }}
+    app.kubernetes.io/component: grafana
+data:
+  llm-teststand.json: |
+    {
+      "title": "LLM Teststand — LiteLLM Overview",
+      "uid": "llm-teststand",
+      "schemaVersion": 38,
+      "version": 1,
+      "refresh": "15s",
+      "time": { "from": "now-30m", "to": "now" },
+      "panels": [
+        {
+          "id": 1,
+          "title": "Total LLM Requests",
+          "type": "stat",
+          "gridPos": { "x": 0, "y": 0, "w": 4, "h": 4 },
+          "targets": [
+            {
+              "expr": "sum(litellm_requests_metric_total)",
+              "legendFormat": "Total Requests",
+              "datasource": "Prometheus"
+            }
+          ],
+          "options": { "reduceOptions": { "calcs": ["lastNotNull"] }, "colorMode": "background" },
+          "fieldConfig": { "defaults": { "color": { "mode": "thresholds" }, "thresholds": { "steps": [{ "color": "green", "value": 0 }] } } }
+        },
+        {
+          "id": 2,
+          "title": "Failed Requests",
+          "type": "stat",
+          "gridPos": { "x": 4, "y": 0, "w": 4, "h": 4 },
+          "targets": [
+            {
+              "expr": "clamp_min(sum(litellm_deployment_total_requests_total) - sum(litellm_deployment_success_responses_total), 0)",
+              "legendFormat": "Failed",
+              "datasource": "Prometheus"
+            }
+          ],
+          "options": { "reduceOptions": { "calcs": ["lastNotNull"] }, "colorMode": "background" },
+          "fieldConfig": { "defaults": { "color": { "mode": "thresholds" }, "thresholds": { "steps": [{ "color": "green", "value": 0 }, { "color": "red", "value": 1 }] } } }
+        },
+        {
+          "id": 3,
+          "title": "Total Tokens Used",
+          "type": "stat",
+          "gridPos": { "x": 8, "y": 0, "w": 4, "h": 4 },
+          "targets": [
+            {
+              "expr": "sum(litellm_total_tokens_metric_total)",
+              "legendFormat": "Total Tokens",
+              "datasource": "Prometheus"
+            }
+          ],
+          "options": { "reduceOptions": { "calcs": ["lastNotNull"] }, "colorMode": "background" },
+          "fieldConfig": { "defaults": { "color": { "mode": "thresholds" }, "thresholds": { "steps": [{ "color": "blue", "value": 0 }] } } }
+        },
+        {
+          "id": 4,
+          "title": "Avg Request Duration (s)",
+          "type": "stat",
+          "gridPos": { "x": 12, "y": 0, "w": 4, "h": 4 },
+          "targets": [
+            {
+              "expr": "avg(rate(litellm_llm_api_latency_metric_sum[5m]) / rate(litellm_llm_api_latency_metric_count[5m]))",
+              "legendFormat": "Avg Latency",
+              "datasource": "Prometheus"
+            }
+          ],
+          "options": { "reduceOptions": { "calcs": ["lastNotNull"] }, "colorMode": "background" },
+          "fieldConfig": { "defaults": { "unit": "s", "color": { "mode": "thresholds" }, "thresholds": { "steps": [{ "color": "green", "value": 0 }, { "color": "yellow", "value": 10 }, { "color": "red", "value": 30 }] } } }
+        },
+        {
+          "id": 5,
+          "title": "Request Rate (rpm)",
+          "type": "timeseries",
+          "gridPos": { "x": 0, "y": 4, "w": 12, "h": 8 },
+          "targets": [
+            {
+              "expr": "sum by (model) (rate(litellm_requests_metric_total[1m])) * 60",
+              "legendFormat": "{{ "{{" }}model{{ "}}" }}",
+              "datasource": "Prometheus"
+            }
+          ],
+          "fieldConfig": { "defaults": { "unit": "reqpm", "custom": { "lineInterpolation": "smooth" } } }
+        },
+        {
+          "id": 6,
+          "title": "LLM API Latency P50 / P95 / P99 (s)",
+          "type": "timeseries",
+          "gridPos": { "x": 12, "y": 4, "w": 12, "h": 8 },
+          "targets": [
+            {
+              "expr": "histogram_quantile(0.50, sum by (le, model) (rate(litellm_llm_api_latency_metric_bucket[5m])))",
+              "legendFormat": "p50 {{ "{{" }}model{{ "}}" }}",
+              "datasource": "Prometheus"
+            },
+            {
+              "expr": "histogram_quantile(0.95, sum by (le, model) (rate(litellm_llm_api_latency_metric_bucket[5m])))",
+              "legendFormat": "p95 {{ "{{" }}model{{ "}}" }}",
+              "datasource": "Prometheus"
+            },
+            {
+              "expr": "histogram_quantile(0.99, sum by (le, model) (rate(litellm_llm_api_latency_metric_bucket[5m])))",
+              "legendFormat": "p99 {{ "{{" }}model{{ "}}" }}",
+              "datasource": "Prometheus"
+            }
+          ],
+          "fieldConfig": { "defaults": { "unit": "s", "custom": { "lineInterpolation": "smooth" } } }
+        },
+        {
+          "id": 7,
+          "title": "Tokens per Minute (by model)",
+          "type": "timeseries",
+          "gridPos": { "x": 0, "y": 12, "w": 12, "h": 8 },
+          "targets": [
+            {
+              "expr": "sum by (model) (rate(litellm_total_tokens_metric_total[1m])) * 60",
+              "legendFormat": "{{ "{{" }}model{{ "}}" }}",
+              "datasource": "Prometheus"
+            }
+          ],
+          "fieldConfig": { "defaults": { "unit": "short", "custom": { "lineInterpolation": "smooth" } } }
+        },
+        {
+          "id": 8,
+          "title": "Error Rate (%)",
+          "type": "timeseries",
+          "gridPos": { "x": 12, "y": 12, "w": 12, "h": 8 },
+          "targets": [
+            {
+              "expr": "100 * clamp_min(sum(rate(litellm_deployment_total_requests_total[5m])) - sum(rate(litellm_deployment_success_responses_total[5m])), 0) / (sum(rate(litellm_deployment_total_requests_total[5m])) + 0.001)",
+              "legendFormat": "Error %",
+              "datasource": "Prometheus"
+            }
+          ],
+          "fieldConfig": { "defaults": { "unit": "percent", "color": { "mode": "fixed", "fixedColor": "red" }, "custom": { "lineInterpolation": "smooth" } } }
+        }
+      ]
+    }
